@@ -110,9 +110,171 @@ def polygons_to_triangles(polygons):
     return np.array(tri_list, dtype=np.uint32)
 
 
+def build_hsl_bicone_geometry(hue_segments: int = 48, lightness_segments: int = 17):
+    """Return a curved HSL bicone as (vertices, edges, faces)."""
+    hue_segments = max(12, int(hue_segments))
+    lightness_segments = max(5, int(lightness_segments))
+
+    verts = []
+    ring_indices = []
+
+    # Bottom and top poles.
+    bottom_idx = 0
+    top_idx = 1
+    verts.append([0.0, 0.0, 0.0])
+    verts.append([0.0, 0.0, 1.0])
+
+    l_values = np.linspace(0.0, 1.0, lightness_segments, dtype=np.float32)
+    theta = np.linspace(0.0, 2.0 * np.pi, hue_segments, endpoint=False, dtype=np.float32)
+    cos_theta = np.cos(theta)
+    sin_theta = np.sin(theta)
+
+    for l in l_values[1:-1]:
+        radius = float(1.0 - abs(2.0 * float(l) - 1.0))
+        if radius <= 1e-6:
+            continue
+        ring = []
+        for i in range(hue_segments):
+            ring.append(len(verts))
+            verts.append([radius * float(cos_theta[i]), radius * float(sin_theta[i]), float(l)])
+        ring_indices.append(ring)
+
+    verts = np.asarray(verts, dtype=np.float32)
+
+    if not ring_indices:
+        edges = np.array([[bottom_idx, top_idx]], dtype=np.uint32)
+        faces = np.empty((0, 3), dtype=np.uint32)
+        return verts, edges, faces
+
+    edges = []
+
+    # Curved latitude rings.
+    for ring in ring_indices:
+        for i in range(hue_segments):
+            u = ring[i]
+            v = ring[(i + 1) % hue_segments]
+            edges.append((u, v))
+
+    # Curved meridians from bottom to top.
+    for i in range(hue_segments):
+        edges.append((bottom_idx, ring_indices[0][i]))
+        for k in range(len(ring_indices) - 1):
+            edges.append((ring_indices[k][i], ring_indices[k + 1][i]))
+        edges.append((ring_indices[-1][i], top_idx))
+
+    faces = []
+
+    # Bottom cap triangles.
+    first_ring = ring_indices[0]
+    for i in range(hue_segments):
+        a = first_ring[i]
+        b = first_ring[(i + 1) % hue_segments]
+        faces.append((bottom_idx, b, a))
+
+    # Side quads split into triangles.
+    for k in range(len(ring_indices) - 1):
+        ring_a = ring_indices[k]
+        ring_b = ring_indices[k + 1]
+        for i in range(hue_segments):
+            a0 = ring_a[i]
+            a1 = ring_a[(i + 1) % hue_segments]
+            b0 = ring_b[i]
+            b1 = ring_b[(i + 1) % hue_segments]
+            faces.append((a0, b1, b0))
+            faces.append((a0, a1, b1))
+
+    # Top cap triangles.
+    last_ring = ring_indices[-1]
+    for i in range(hue_segments):
+        a = last_ring[i]
+        b = last_ring[(i + 1) % hue_segments]
+        faces.append((top_idx, a, b))
+
+    return verts, np.asarray(edges, dtype=np.uint32), np.asarray(faces, dtype=np.uint32)
+
+
+def build_hsv_cylinder_geometry(hue_segments: int = 48, value_segments: int = 17):
+    """Return a curved HSV cylinder as (vertices, edges, faces)."""
+    hue_segments = max(12, int(hue_segments))
+    value_segments = max(2, int(value_segments))
+
+    verts = []
+    ring_indices = []
+
+    theta = np.linspace(0.0, 2.0 * np.pi, hue_segments, endpoint=False, dtype=np.float32)
+    cos_theta = np.cos(theta)
+    sin_theta = np.sin(theta)
+    v_values = np.linspace(0.0, 1.0, value_segments, dtype=np.float32)
+
+    center_bottom_idx = 0
+    center_top_idx = 1
+    verts.append([0.0, 0.0, 0.0])
+    verts.append([0.0, 0.0, 1.0])
+
+    for v in v_values:
+        ring = []
+        for i in range(hue_segments):
+            ring.append(len(verts))
+            verts.append([float(cos_theta[i]), float(sin_theta[i]), float(v)])
+        ring_indices.append(ring)
+
+    verts = np.asarray(verts, dtype=np.float32)
+
+    edges = []
+    for ring in ring_indices:
+        for i in range(hue_segments):
+            u = ring[i]
+            w = ring[(i + 1) % hue_segments]
+            edges.append((u, w))
+
+    for i in range(hue_segments):
+        for k in range(len(ring_indices) - 1):
+            edges.append((ring_indices[k][i], ring_indices[k + 1][i]))
+
+    for i in range(hue_segments):
+        edges.append((center_bottom_idx, ring_indices[0][i]))
+        edges.append((center_top_idx, ring_indices[-1][i]))
+
+    faces = []
+
+    # Bottom cap.
+    bottom_ring = ring_indices[0]
+    for i in range(hue_segments):
+        a = bottom_ring[i]
+        b = bottom_ring[(i + 1) % hue_segments]
+        faces.append((center_bottom_idx, b, a))
+
+    # Side wall.
+    for k in range(len(ring_indices) - 1):
+        ring_a = ring_indices[k]
+        ring_b = ring_indices[k + 1]
+        for i in range(hue_segments):
+            a0 = ring_a[i]
+            a1 = ring_a[(i + 1) % hue_segments]
+            b0 = ring_b[i]
+            b1 = ring_b[(i + 1) % hue_segments]
+            faces.append((a0, b1, b0))
+            faces.append((a0, a1, b1))
+
+    # Top cap.
+    top_ring = ring_indices[-1]
+    for i in range(hue_segments):
+        a = top_ring[i]
+        b = top_ring[(i + 1) % hue_segments]
+        faces.append((center_top_idx, a, b))
+
+    return verts, np.asarray(edges, dtype=np.uint32), np.asarray(faces, dtype=np.uint32)
+
+
 def build_space_overlay_geometry(color_space: str):
     """Return (vertices, wireframe_edges, mesh_faces) for the active color space."""
-    if color_space == "OKLab":
+    if color_space == "HSL":
+        return build_hsl_bicone_geometry()
+
+    if color_space == "HSV":
+        return build_hsv_cylinder_geometry()
+
+    if color_space in ("OKLab", "YCbCr"):
         corner_rgb_255 = np.array([
             [0, 0, 0],
             [255, 0, 0],
@@ -129,9 +291,9 @@ def build_space_overlay_geometry(color_space: str):
         faces = polygons_to_triangles(polygons)
         return verts, edges, faces
 
-    # HSV and RGB are naturally bounded in a box, and CIELab uses a sampled box
+    # RGB is naturally bounded in a box, and CIELab uses a sampled box
     # to avoid visible out-of-bounds points.
-    if color_space in ("RGB", "HSV"):
+    if color_space == "RGB":
         mn = np.array([0.0, 0.0, 0.0], dtype=np.float32)
         mx = np.array([1.0, 1.0, 1.0], dtype=np.float32)
     else:

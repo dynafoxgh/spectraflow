@@ -136,9 +136,8 @@ class SpectraFlowVisualizer:
         self._min_dot_size = MIN_DOT_SIZE
         self._max_dot_size = MAX_DOT_SIZE
 
-        self._ghost_box = self._create_ghost_bounds_visual(view)
-        self._transparent_bounds_box = self._create_transparent_bounds_box_visual(view)
-        self._update_overlay_visibility()
+        self._ghost_box = None
+        self._transparent_bounds_box = None
 
         # Build a single cloud window with controls when Qt is available.
         if SHOW_CLOUD_PLAYBAR and QT_AVAILABLE:
@@ -309,6 +308,16 @@ class SpectraFlowVisualizer:
         self._scatter.antialias = 0
         view.add(self._scatter)
 
+        # Build overlays after the canvas/widget is shown so blend state is
+        # initialized consistently from startup (not only after source reloads).
+        self._rebuild_space_overlays()
+        try:
+            # Force one immediate refresh so startup blend state matches post-load state.
+            self._canvas.update()
+            app.process_events()
+        except Exception:
+            pass
+
         # ── Current frame buffers (latest decoded frame) ─────────────────────
         def _z3(): return np.zeros((MAX_POINTS, 3), dtype=np.float32)
         def _z1(): return np.zeros(MAX_POINTS,      dtype=np.float32)
@@ -459,6 +468,15 @@ class SpectraFlowVisualizer:
         if self._transparent_bounds_box is not None:
             self._transparent_bounds_box.visible = bool(self._show_transparent_bounds_box)
 
+    def _apply_visual_draw_order(self):
+        """Keep overlays behind the point cloud regardless of rebuild timing."""
+        if self._ghost_box is not None:
+            self._ghost_box.order = -20
+        if self._transparent_bounds_box is not None:
+            self._transparent_bounds_box.order = -10
+        if getattr(self, "_scatter", None) is not None:
+            self._scatter.order = 10
+
     def _rebuild_space_overlays(self):
         if self._view is None:
             return
@@ -479,6 +497,7 @@ class SpectraFlowVisualizer:
 
         self._ghost_box = self._create_ghost_bounds_visual(self._view)
         self._transparent_bounds_box = self._create_transparent_bounds_box_visual(self._view)
+        self._apply_visual_draw_order()
         self._update_overlay_visibility()
 
     def _on_wireframe_toggled(self, checked: bool):

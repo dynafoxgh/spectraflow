@@ -52,5 +52,5 @@ QUEUE_DEPTH = 8             # Number of pre-processed frames to buffer
 NUM_WORKERS = max(1, (os.cpu_count() or 2) - 1)  # Thread-pool workers
 
 # Color-space selection
-COLOR_SPACE_OPTIONS = ("OKLab", "RGB", "HSV", "CIELab")
+COLOR_SPACE_OPTIONS = ("OKLab", "RGB", "HSV", "HSL", "CIELab", "YCbCr")
 DEFAULT_COLOR_SPACE = "OKLab"
