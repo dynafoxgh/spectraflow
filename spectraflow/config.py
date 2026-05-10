@@ -54,3 +54,7 @@ NUM_WORKERS = max(1, (os.cpu_count() or 2) - 1)  # Thread-pool workers
 # Color-space selection
 COLOR_SPACE_OPTIONS = ("OKLab", "RGB", "HSV", "HSL", "CIELab", "YCbCr")
 DEFAULT_COLOR_SPACE = "OKLab"
+
+# Cylindrical space scaling (helps visually match OKLab extents)
+HSL_SPACE_SCALE = 0.65
+HSV_SPACE_SCALE = 0.65

@@ -3,7 +3,7 @@
 import numpy as np
 import cv2
 
-from .config import QUANT_BITS
+from .config import QUANT_BITS, HSL_SPACE_SCALE, HSV_SPACE_SCALE
 
 # ─────────────────────────── OKLab Color Matrices ────────────────────────────
 # Source: Björn Ottosson — https://bottosson.github.io/posts/oklab/
@@ -123,6 +123,7 @@ def hsl_to_bicone_positions(hsl: np.ndarray) -> np.ndarray:
     out[:, 0] = chroma * np.cos(theta)
     out[:, 1] = chroma * np.sin(theta)
     out[:, 2] = l
+    out *= float(HSL_SPACE_SCALE)
     return out
 
 
@@ -138,6 +139,7 @@ def hsv_to_cylinder_positions(hsv: np.ndarray) -> np.ndarray:
     out[:, 0] = s * np.cos(theta)
     out[:, 1] = s * np.sin(theta)
     out[:, 2] = v
+    out *= float(HSV_SPACE_SCALE)
     return out
 
 

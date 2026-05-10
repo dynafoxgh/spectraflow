@@ -4,6 +4,7 @@ import numpy as np
 from itertools import combinations
 
 from .color_spaces import rgb_to_positions
+from .config import HSL_SPACE_SCALE, HSV_SPACE_SCALE
 
 
 def sample_color_space_points(color_space: str, levels: int = 17) -> np.ndarray:
@@ -140,6 +141,7 @@ def build_hsl_bicone_geometry(hue_segments: int = 48, lightness_segments: int = 
         ring_indices.append(ring)
 
     verts = np.asarray(verts, dtype=np.float32)
+    verts *= float(HSL_SPACE_SCALE)
 
     if not ring_indices:
         edges = np.array([[bottom_idx, top_idx]], dtype=np.uint32)
@@ -219,6 +221,7 @@ def build_hsv_cylinder_geometry(hue_segments: int = 48, value_segments: int = 17
         ring_indices.append(ring)
 
     verts = np.asarray(verts, dtype=np.float32)
+    verts *= float(HSV_SPACE_SCALE)
 
     edges = []
     for ring in ring_indices:
