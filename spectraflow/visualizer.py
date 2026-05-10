@@ -36,7 +36,7 @@ from .config import (
 )
 from .frame_processor import process_frame
 from .video_reader import reader, probe_video_metadata
-from .audio_handler import configure_audio_player, start_audio_playback
+from .audio_handler import configure_audio_player, start_audio_playback, get_audio_tracks
 from .geometry import build_space_overlay_geometry
 
 
@@ -89,6 +89,8 @@ class SpectraFlowVisualizer:
         self._is_paused = False
         self._is_loading_source = False
         self._audio_source_path = ""
+        self._audio_tracks = []
+        self._selected_audio_track = 0
         self._pending_packet = None
         self._color_space = DEFAULT_COLOR_SPACE
         self._color_space_action_group = None
@@ -99,6 +101,9 @@ class SpectraFlowVisualizer:
         self._play_pause_button = None
         self._seek_slider = None
         self._volume_slider = None
+        self._audio_track_combo = None
+        self._play_icon = None
+        self._pause_icon = None
         self._video_label = None
         self._use_embedded_video = bool(SHOW_VIDEO_WINDOW and EMBED_VIDEO_IN_CLOUD_WINDOW and QT_AVAILABLE)
 
@@ -231,10 +236,37 @@ class SpectraFlowVisualizer:
             controls = QtWidgets.QHBoxLayout()
             controls.setContentsMargins(4, 0, 4, 0)
             controls.setSpacing(8)
-            self._play_pause_button = QtWidgets.QPushButton("Play")
+            self._play_pause_button = QtWidgets.QPushButton()
             self._play_pause_button.clicked.connect(self._on_play_pause_clicked)
-            self._play_pause_button.setFixedWidth(80)
+            self._play_pause_button.setFixedSize(40, 40)
             self._play_pause_button.setEnabled(False)
+            self._play_pause_button.setToolTip("Play (Space)")
+            # Create simple icons using unicode
+            play_icon = QtGui.QIcon()
+            pause_icon = QtGui.QIcon()
+            # Create small pixmaps with play/pause symbols
+            play_pixmap = QtGui.QPixmap(24, 24)
+            play_pixmap.fill(QtCore.Qt.transparent)
+            play_painter = QtGui.QPainter(play_pixmap)
+            play_painter.setPen(QtCore.Qt.NoPen)
+            play_painter.setBrush(QtGui.QColor("#d6d6d6"))
+            play_painter.drawPolygon([QtCore.QPoint(6, 4), QtCore.QPoint(6, 20), QtCore.QPoint(18, 12)])
+            play_painter.end()
+            play_icon.addPixmap(play_pixmap)
+            self._play_icon = play_icon
+            
+            pause_pixmap = QtGui.QPixmap(24, 24)
+            pause_pixmap.fill(QtCore.Qt.transparent)
+            pause_painter = QtGui.QPainter(pause_pixmap)
+            pause_painter.setPen(QtCore.Qt.NoPen)
+            pause_painter.setBrush(QtGui.QColor("#d6d6d6"))
+            pause_painter.drawRect(6, 4, 4, 16)
+            pause_painter.drawRect(14, 4, 4, 16)
+            pause_painter.end()
+            pause_icon.addPixmap(pause_pixmap)
+            self._pause_icon = pause_icon
+            
+            self._play_pause_button.setIcon(play_icon)
             controls.addWidget(self._play_pause_button, 0)
             seek_label = QtWidgets.QLabel("Timeline")
             controls.addWidget(seek_label, 0)
@@ -331,9 +363,10 @@ class SpectraFlowVisualizer:
             return
 
         menu_bar = self._qt_window.menuBar()
-        file_menu = menu_bar.addMenu("File")
+        file_menu = menu_bar.addMenu("File") 
         settings_menu = menu_bar.addMenu("Settings")
         color_menu = menu_bar.addMenu("Color Space")
+        audio_menu = menu_bar.addMenu("Audio")
 
         open_video_action = QtWidgets.QAction("Open Video...", self._qt_window)
         open_video_action.setShortcut("Ctrl+O")
@@ -350,6 +383,31 @@ class SpectraFlowVisualizer:
         exit_action.setShortcut("Ctrl+Q")
         exit_action.triggered.connect(self._qt_window.close)
         file_menu.addAction(exit_action)
+
+        # Audio menu with track selector
+        audio_track_label = QtWidgets.QLabel("Audio Track: ")
+        audio_track_label.setStyleSheet("color: #d8d8d8; padding: 0px 4px;")
+        self._audio_track_combo = QtWidgets.QComboBox()
+        self._audio_track_combo.setFixedWidth(220)
+        self._audio_track_combo.currentIndexChanged.connect(self._on_audio_track_changed)
+        self._audio_track_combo.setEnabled(False)
+        self._audio_track_combo.setStyleSheet(
+            "QComboBox { color: #d8d8d8; background-color: #1f1f1f; border: 1px solid #2b2b2b; "
+            "border-radius: 3px; padding: 3px; } "
+            "QComboBox::drop-down { border: none; } "
+            "QComboBox::down-arrow { image: none; }"
+        )
+        
+        audio_track_widget = QtWidgets.QWidget()
+        audio_track_layout = QtWidgets.QHBoxLayout(audio_track_widget)
+        audio_track_layout.setContentsMargins(0, 0, 0, 0)
+        audio_track_layout.addWidget(audio_track_label, 0)
+        audio_track_layout.addWidget(self._audio_track_combo, 0)
+        audio_track_layout.addStretch(1)
+        
+        audio_action = QtWidgets.QWidgetAction(audio_menu)
+        audio_action.setDefaultWidget(audio_track_widget)
+        audio_menu.addAction(audio_action)
 
         # Settings menu
         render_settings_action = QtWidgets.QAction("Render Settings...", self._qt_window)
@@ -574,14 +632,20 @@ class SpectraFlowVisualizer:
             return
         if self._is_loading_source:
             self._play_pause_button.setEnabled(False)
-            self._play_pause_button.setText("Loading...")
+            self._play_pause_button.setToolTip("Loading...")
             return
         enabled = self._source_kind == "video"
         self._play_pause_button.setEnabled(enabled)
         if not enabled:
-            self._play_pause_button.setText("Play")
+            self._play_pause_button.setIcon(self._play_icon)
+            self._play_pause_button.setToolTip("Play (Space)")
             return
-        self._play_pause_button.setText("Play" if self._is_paused else "Pause")
+        if self._is_paused:
+            self._play_pause_button.setIcon(self._play_icon)
+            self._play_pause_button.setToolTip("Play (Space)")
+        else:
+            self._play_pause_button.setIcon(self._pause_icon)
+            self._play_pause_button.setToolTip("Pause (Space)")
 
     def _start_audio_playback(self):
         if self._audio_player is None:
@@ -770,8 +834,34 @@ class SpectraFlowVisualizer:
         if self._audio_player is None:
             return
         try:
-            self._audio_source_path = configure_audio_player(self._audio_player, video_path, AUDIO_VOLUME) or ""
+            # Detect available audio tracks
+            self._audio_tracks = get_audio_tracks(video_path)
+            
+            # Update combo box
+            if self._audio_track_combo is not None:
+                self._audio_track_combo.blockSignals(True)
+                self._audio_track_combo.clear()
+                
+                if self._audio_tracks:
+                    for track in self._audio_tracks:
+                        self._audio_track_combo.addItem(track['display_name'], userData=track['index'])
+                    self._audio_track_combo.setEnabled(True)
+                    self._audio_track_combo.setCurrentIndex(self._selected_audio_track)
+                else:
+                    self._audio_track_combo.addItem("(No audio)")
+                    self._audio_track_combo.setEnabled(False)
+                
+                self._audio_track_combo.blockSignals(False)
+            
+            # Configure player with selected track
+            track_index = self._selected_audio_track if self._audio_tracks else 0
+            self._audio_source_path = configure_audio_player(
+                self._audio_player, video_path, AUDIO_VOLUME, track_index
+            ) or ""
             self._audio_started = False
+            
+            if self._audio_tracks:
+                print(f"[INFO] Found {len(self._audio_tracks)} audio track(s)")
         except Exception as exc:
             print(f"[WARN] Audio configuration failed: {exc}", file=sys.stderr)
 
@@ -843,6 +933,28 @@ class SpectraFlowVisualizer:
             self._audio_player.setVolume(int(np.clip(value, 0, 100)))
         except Exception:
             pass
+
+    def _on_audio_track_changed(self, index: int):
+        """Handle audio track selection change."""
+        if index < 0 or index >= len(self._audio_tracks):
+            return
+        
+        self._selected_audio_track = index
+        track_info = self._audio_tracks[index]
+        print(f"[INFO] Selected audio track: {track_info['display_name']}")
+        
+        # Reload audio configuration with new track if video is loaded
+        if self._source_kind == "video" and self._source_path and self._audio_player is not None:
+            try:
+                self._configure_audio_for_video(self._source_path)
+                # Resume playback if it was playing
+                if self._audio_started and not self._is_paused:
+                    try:
+                        self._audio_player.play()
+                    except Exception:
+                        pass
+            except Exception as exc:
+                print(f"[WARN] Failed to switch audio track: {exc}", file=sys.stderr)
 
     def _prepare_transition(self, nxt_lab, nxt_sz, nxt_col, nxt_ids, nxt_n):
         """Build start/end buffers by matching shared color IDs across frames."""
