@@ -853,6 +853,15 @@ class SpectraFlowVisualizer:
         if self._audio_player is None:
             return
         try:
+            volume = int(np.clip(AUDIO_VOLUME, 0, 100))
+            if self._volume_slider is not None:
+                volume = int(np.clip(self._volume_slider.value(), 0, 100))
+            else:
+                try:
+                    volume = int(np.clip(self._audio_player.volume(), 0, 100))
+                except Exception:
+                    pass
+
             # Detect available audio tracks
             self._audio_tracks = get_audio_tracks(video_path)
             
@@ -875,7 +884,7 @@ class SpectraFlowVisualizer:
             # Configure player with selected track
             track_index = self._selected_audio_track if self._audio_tracks else 0
             self._audio_source_path = configure_audio_player(
-                self._audio_player, video_path, AUDIO_VOLUME, track_index
+                self._audio_player, video_path, volume, track_index
             ) or ""
             self._audio_started = False
             
