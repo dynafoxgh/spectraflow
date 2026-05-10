@@ -14,9 +14,11 @@ if (-not (Test-Path $python)) {
     --onefile `
     --windowed `
     --name SpectraFlow `
+    --icon icon.ico `
     --collect-all cv2 `
     --collect-all numpy `
     --collect-all vispy `
     --collect-all PyQt5 `
     --hidden-import imageio_ffmpeg `
+    --add-data 'icon.ico:.' `
     main.py

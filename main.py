@@ -433,6 +433,11 @@ class SpectraFlowVisualizer:
         # Build a single cloud window with controls when Qt is available.
         if SHOW_CLOUD_PLAYBAR and QT_AVAILABLE:
             self._qt_window = QtWidgets.QMainWindow()
+            # Load icon from bundled location (EXE) or current directory (dev)
+            icon_path = 'icon.ico'
+            if hasattr(sys, '_MEIPASS'):
+                icon_path = os.path.join(sys._MEIPASS, 'icon.ico')
+            self._qt_window.setWindowIcon(QtGui.QIcon(icon_path))
             self._qt_window.setObjectName("mainWindow")
             self._qt_window.setStyleSheet(
                 "QMainWindow#mainWindow { background-color: #090909; }"
